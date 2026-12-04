@@ -12,17 +12,21 @@ env:
   AUTHORIZATION_SERVICE_IMAGE_NAME: matrixrtc-authorization-service
   RELEASE_PREFIX: release/livekit-
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  packages: write
+# Deny by default; each job asks for what it needs. Helm#543
+permissions: {}
 
 jobs:
   release:
     name: validate, tag and publish MatrixRTC auth images
     if: ${{ github.event.deleted == false }}
     runs-on: ubuntu-latest
+    # Helm#543: publishing needs a maintainer's approval in the `release` environment.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      packages: write
 
     steps:
       - name: Checkout release branch

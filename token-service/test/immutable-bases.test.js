@@ -81,10 +81,11 @@ test('gateway and authorization images declare verifiable numeric non-root users
 test('both image publishers attest the digest returned by the image gate', () => {
 	const action = './.github/actions/docker-build-push';
 
-	for (const path of ['ci-main.yml', 'release-image.yml']) {
+	// The release scans both images in separate calls before publishing either (#82).
+	for (const [path, calls] of [['ci-main.yml', 2], ['release-image.yml', 4]]) {
 		const workflow = readFileSync(resolve(__dirname, '../../.github/workflows', path), 'utf8');
 
-		assert.equal(workflow.split(`uses: ${action}`).length - 1, 2, path);
+		assert.equal(workflow.split(`uses: ${action}`).length - 1, calls, path);
 		assert.equal((workflow.match(/push_to_ghcr: true/g) ?? []).length, 2, path);
 		assert.doesNotMatch(workflow, /docker\/build-push-action@/, path);
 
@@ -116,6 +117,46 @@ test('the image gate builds one multi-platform archive before any publication', 
 	const scan = action.indexOf('scan-image-archive.sh');
 	const publish = action.indexOf('publish-image-archive.sh');
 	assert.ok(scan >= 0 && publish > scan, 'scan must precede publishing the archive');
+});
+
+test('a release scans both images before it publishes either one', () => {
+	const workflow = readFileSync(
+		resolve(__dirname, '../../.github/workflows/release-image.yml'),
+		'utf8'
+	);
+	const firstPublish = workflow.indexOf('push_to_ghcr: true');
+	const scans = ['id: policy_scan', 'id: issuer_scan'].map((id) => workflow.indexOf(id));
+
+	assert.ok(firstPublish > 0);
+	for (const scan of scans) {
+		assert.ok(scan >= 0 && scan < firstPublish, 'both scans must precede the first publication');
+	}
+	assert.equal((workflow.match(/push_to_ghcr: false/g) ?? []).length, 2);
+	assert.equal((workflow.match(/publish_only: true/g) ?? []).length, 2);
+	for (const [scan, image] of [['policy_scan', 'policy_image'], ['issuer_scan', 'issuer_image']]) {
+		const step = workflow.slice(workflow.indexOf(`id: ${image}`));
+		assert.ok(step.includes('scanned_digest: ${{ steps.' + scan + '.outputs.scanned_digest }}'), image);
+		assert.ok(step.includes('archive_sha256: ${{ steps.' + scan + '.outputs.archive_sha256 }}'), image);
+	}
+	// Both release tags are checked before the first push, so neither image is pushed when one exists.
+	const gatewayPublish = workflow.slice(firstPublish, workflow.indexOf('id: issuer_image'));
+	assert.match(gatewayPublish, /immutable_tags: \|\s+\$\{\{ env\.POLICY_GATEWAY_IMAGE \}\}\s+\$\{\{ env\.AUTHORIZATION_SERVICE_IMAGE \}\}/);
+});
+
+test('publish-only calls skip the build and scan and publish the scanned archive', () => {
+	const action = readFileSync(
+		resolve(__dirname, '../../.github/actions/docker-build-push/action.yml'),
+		'utf8'
+	);
+	const guard = "if: ${{ inputs.publish_only != 'true' }}";
+	for (const id of ['id: build', 'id: scan', 'id: meta']) {
+		const step = action.slice(action.lastIndexOf('- name:', action.indexOf(id)));
+		assert.ok(step.slice(0, step.indexOf('\n  - name:', 1)).includes(guard), id);
+	}
+	assert.ok(action.includes("inputs.publish_only == 'true' && inputs.scanned_digest || steps.build.outputs.digest"));
+	assert.ok(action.includes("inputs.publish_only == 'true' && inputs.archive_sha256 || steps.scan.outputs.archive_sha256"));
+	assert.ok(action.includes('value: ${{ steps.build.outputs.digest }}'));
+	assert.ok(action.includes('value: ${{ steps.scan.outputs.archive_sha256 }}'));
 });
 
 test('pull requests validate both images without registry writes', () => {

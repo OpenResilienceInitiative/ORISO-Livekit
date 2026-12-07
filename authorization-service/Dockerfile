@@ -37,14 +37,16 @@ COPY overrides/openid_subject_check_test.go ./openid_subject_check_test.go
 #   compress  1.18.7 — CVE-2026-63209, arrives transitively through the gRPC
 #                      and Matrix client stacks.
 #   x/text    0.39.0 — pre-existing override, unchanged.
-#   pion/dtls 3.1.13 — CVE-2026-135388 (CRITICAL, DTLS), arrives transitively
-#                      in the module graph; 3.1.4 is affected.
+#   pion/dtls 3.1.14 — CVE-2026-135388 (CRITICAL, fixed in 3.1.13),
+#                      CVE-2026-135389 (CRITICAL) and CVE-2026-135390 (HIGH),
+#                      both fixed in 3.1.14; arrives transitively in the module
+#                      graph; 3.1.4 is affected.
 RUN go mod edit -require=google.golang.org/grpc@v1.83.2 \
     && go mod edit -require=golang.org/x/crypto@v0.55.0 \
     && go mod edit -require=golang.org/x/net@v0.62.0 \
     && go mod edit -require=github.com/klauspost/compress@v1.18.7 \
     && go mod edit -require=golang.org/x/text@v0.39.0 \
-    && go mod edit -require=github.com/pion/dtls/v3@v3.1.13 \
+    && go mod edit -require=github.com/pion/dtls/v3@v3.1.14 \
     && go mod tidy \
     && go test ./...
 

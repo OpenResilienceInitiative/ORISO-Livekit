@@ -60,7 +60,7 @@ test('authorization service build uses the fixed Go and gRPC security floors', (
 	// the override is the only thing holding the floor.
 	assert.match(
 		dockerfile,
-		/go mod edit -require=github\.com\/klauspost\/compress@v1\.18\.7/
+		/go mod edit -require=github\.com\/klauspost\/compress@v1\.20\.2/
 	);
 });
 

@@ -32,23 +32,44 @@ inputs:
     description: Optional newline-separated release tags that must not exist in GHCR
     required: false
     default: ''
+  publish_only:
+    description: Publish the archive an earlier call of this action built and scanned in this job
+    required: false
+    default: 'false'
+  scanned_digest:
+    description: With publish_only, the scanned_digest output of the earlier call
+    required: false
+    default: ''
+  archive_sha256:
+    description: With publish_only, the archive_sha256 output of the earlier call
+    required: false
+    default: ''
 
 outputs:
   digest:
     description: Immutable digest of the scanned and published image
     value: ${{ steps.publish.outputs.digest }}
+  scanned_digest:
+    description: OCI index digest of the scanned archive
+    value: ${{ steps.build.outputs.digest }}
+  archive_sha256:
+    description: SHA-256 of the scanned archive file
+    value: ${{ steps.scan.outputs.archive_sha256 }}
 
 runs:
   using: composite
   steps:
   - name: Set up QEMU
+    if: ${{ inputs.publish_only != 'true' }}
     uses: docker/setup-qemu-action@v4
 
   - name: Set up Docker Buildx
+    if: ${{ inputs.publish_only != 'true' }}
     uses: docker/setup-buildx-action@v4
 
   - name: Extract Metadata
     id: meta
+    if: ${{ inputs.publish_only != 'true' }}
     uses: docker/metadata-action@v6
     with:
       images: ${{ env.REGISTRY }}/${{ env.ORG }}/${{ inputs.image_name }}
@@ -60,6 +81,7 @@ runs:
 
   - name: Build the complete image without publishing
     id: build
+    if: ${{ inputs.publish_only != 'true' }}
     uses: docker/build-push-action@v7
     with:
       context: ${{ inputs.context_dir }}
@@ -81,6 +103,7 @@ runs:
       fi
 
   - name: Install Trivy
+    if: ${{ inputs.publish_only != 'true' }}
     uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
     with:
       version: v0.70.0
@@ -88,6 +111,7 @@ runs:
 
   - name: Reject fixable high or critical vulnerabilities on every platform
     id: scan
+    if: ${{ inputs.publish_only != 'true' }}
     shell: bash
     env:
       IMAGE_ARCHIVE: ${{ runner.temp }}/${{ inputs.image_name }}.tar
@@ -124,6 +148,6 @@ runs:
     env:
       IMAGE_ARCHIVE: ${{ runner.temp }}/${{ inputs.image_name }}.tar
       IMAGE_TAGS: ${{ inputs.image_tags || steps.meta.outputs.tags }}
-      EXPECTED_DIGEST: ${{ steps.build.outputs.digest }}
-      EXPECTED_ARCHIVE_SHA256: ${{ steps.scan.outputs.archive_sha256 }}
+      EXPECTED_DIGEST: ${{ inputs.publish_only == 'true' && inputs.scanned_digest || steps.build.outputs.digest }}
+      EXPECTED_ARCHIVE_SHA256: ${{ inputs.publish_only == 'true' && inputs.archive_sha256 || steps.scan.outputs.archive_sha256 }}
     run: bash scripts/ci/publish-image-archive.sh "$IMAGE_ARCHIVE" "$EXPECTED_DIGEST" "$EXPECTED_ARCHIVE_SHA256"

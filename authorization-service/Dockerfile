@@ -11,8 +11,9 @@ RUN wget -qO source.tar.gz "https://github.com/element-hq/lk-jwt-service/archive
     && tar -xzf source.tar.gz --strip-components=1 -C /src
 
 # Trivy checks the Go standard library version built into the two binaries.
-# Go 1.26.11 fixes CVE-2026-97054, which the image gate reports on 1.26.10.
-FROM --platform=${BUILDPLATFORM} golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS builder
+# Go 1.26.12 fixes CVE-2026-97044, -97047, -97048, -97049 and -97053, which the
+# image gate reports on 1.26.11.
+FROM --platform=${BUILDPLATFORM} golang:1.26.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c AS builder
 RUN apk add --no-cache patch
 WORKDIR /src
 COPY --from=source /src /src
@@ -30,8 +31,9 @@ COPY overrides/openid_subject_check_test.go ./openid_subject_check_test.go
 #                      requests). 1.83.1 fixes only the first of the two.
 #   x/crypto  0.55.0 — CVE-2026-56854, SSH authentication bypass through
 #                      unenforced source-address restrictions.
-#   x/net     0.62.0 — CVE-2026-78669, HTTP/2 SETTINGS flood DoS (0.60.0), and
-#                      CVE-2026-78661, x/net/html DoS (0.62.0). The Go 1.26.9
+#   x/net     0.64.0 — CVE-2026-78669, HTTP/2 SETTINGS flood DoS (0.60.0),
+#                      CVE-2026-78661, x/net/html DoS (0.62.0), and
+#                      CVE-2026-97044 and CVE-2026-97047 (0.64.0). The Go
 #                      toolchain fixes the stdlib copy; the module copy needs
 #                      its own floor.
 #   compress  1.20.2 — CVE-2026-63209 (fixed in 1.18.7) and CVE-2026-116591,
@@ -44,7 +46,7 @@ COPY overrides/openid_subject_check_test.go ./openid_subject_check_test.go
 #                      graph; 3.1.4 is affected.
 RUN go mod edit -require=google.golang.org/grpc@v1.83.2 \
     && go mod edit -require=golang.org/x/crypto@v0.55.0 \
-    && go mod edit -require=golang.org/x/net@v0.62.0 \
+    && go mod edit -require=golang.org/x/net@v0.64.0 \
     && go mod edit -require=github.com/klauspost/compress@v1.20.2 \
     && go mod edit -require=golang.org/x/text@v0.39.0 \
     && go mod edit -require=github.com/pion/dtls/v3@v3.1.14 \

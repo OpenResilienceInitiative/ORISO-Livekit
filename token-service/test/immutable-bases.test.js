@@ -33,10 +33,10 @@ test('authorization service build uses the fixed Go and gRPC security floors', (
 		'utf8'
 	);
 
-	// The authorization service image gate rejects Go 1.26.10 (CVE-2026-97054).
+	// The authorization service image gate rejects Go 1.26.11 (CVE-2026-97044 and four more).
 	assert.match(
 		dockerfile,
-		/golang:1\.26\.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab/
+		/golang:1\.26\.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c/
 	);
 	// 1.83.2, not 1.83.1: the latter fixes CVE-2026-84304 and leaves
 	// CVE-2026-84445 open.
@@ -50,11 +50,12 @@ test('authorization service build uses the fixed Go and gRPC security floors', (
 		dockerfile,
 		/go mod edit -require=golang\.org\/x\/crypto@v0\.55\.0/
 	);
-	// CVE-2026-78669, HTTP/2 SETTINGS flood DoS. The toolchain fixes the stdlib
-	// copy only; the x/net module keeps its own vulnerable http2.
+	// CVE-2026-78669, HTTP/2 SETTINGS flood DoS, plus CVE-2026-97044 and
+	// CVE-2026-97047 (0.64.0). The toolchain fixes the stdlib copy only; the
+	// x/net module keeps its own vulnerable copy.
 	assert.match(
 		dockerfile,
-		/go mod edit -require=golang\.org\/x\/net@v0\.62\.0/
+		/go mod edit -require=golang\.org\/x\/net@v0\.64\.0/
 	);
 	// CVE-2026-63209. Transitive through the gRPC and Matrix client stacks, so
 	// the override is the only thing holding the floor.
